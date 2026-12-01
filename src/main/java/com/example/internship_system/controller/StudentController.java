@@ -1,0 +1,192 @@
+package com.example.internship_system.controller;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.example.internship_system.common.Result;
+import com.example.internship_system.entity.Student;
+import com.example.internship_system.service.StudentService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@CrossOrigin
+@RestController
+@RequestMapping("/student")
+public class StudentController {
+
+    @Autowired
+    private StudentService studentService;
+
+    // 引入加密工具
+    private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+
+    // 分页查询 / 登录校验
+    @GetMapping("/page")
+    public Result<Page<Student>> page(
+            @RequestParam(defaultValue = "1") Integer pageNum,
+            @RequestParam(defaultValue = "10") Integer pageSize,
+            @RequestParam(required = false) String name,
+            @RequestParam(required = false) String studentNo,
+            @RequestParam(required = false) String password) { // 登录时传密码用于校验
+
+        // 如果同时传了学号和密码，说明是登录请求
+        if (studentNo != null && password != null) {
+            Student student = studentService.getOne(new LambdaQueryWrapper<Student>()
+                    .eq(Student::getStudentNo, studentNo));
+            if (student != null) {
+                boolean isMatch = false;
+                // 判断数据库里的密码是不是 BCrypt 加密格式（以 $2a$ 开头）
+                if (student.getPassword() != null && student.getPassword().startsWith("$2a$")) {
+                    isMatch = passwordEncoder.matches(password, student.getPassword());
+                } else {
+                    // 明文格式，直接比对（旧数据兼容）
+                    isMatch = password.equals(student.getPassword());
+                    // 如果是旧数据且密码正确，顺手把它更新成加密格式
+                    if (isMatch) {
+                        student.setPassword(passwordEncoder.encode(password));
+                        studentService.updateById(student);
+                    }
+                }
+
+                if (!isMatch) {
+                    return Result.error("密码错误");
+                }
+            } else {
+                return Result.error("该学号不存在");
+            }
+        }
+
+        Page<Student> page = new Page<>(pageNum, pageSize);
+        LambdaQueryWrapper<Student> wrapper = new LambdaQueryWrapper<>();
+        if (name != null && !name.isEmpty()) wrapper.like(Student::getName, name);
+        if (studentNo != null && !studentNo.isEmpty()) wrapper.eq(Student::getStudentNo, studentNo);
+        wrapper.orderByDesc(Student::getId);
+        return Result.success(studentService.page(page, wrapper));
+    }
+
+    // 新增学生（默认密码加密）
+    @PostMapping("/add")
+    public Result<String> add(@RequestBody Student student) {
+        String rawPwd = (student.getPassword() == null || student.getPassword().isEmpty()) ? "123456" : student.getPassword();
+        student.setPassword(passwordEncoder.encode(rawPwd)); // 加密存储
+        boolean success = studentService.save(student);
+        return success ? Result.success("新增成功") : Result.error("新增失败");
+    }
+
+    // 批量导入（默认密码加密）
+    @PostMapping("/batchAdd")
+    public Result<String> batchAdd(@RequestBody List<Student> studentList) {
+        if (studentList == null || studentList.isEmpty()) return Result.error("导入数据为空");
+        int successCount = 0;
+        for (Student student : studentList) {
+            try {
+                Student exist = studentService.getOne(new LambdaQueryWrapper<Student>().eq(Student::getStudentNo, student.getStudentNo()));
+                if (exist == null) {
+                    student.setPassword(passwordEncoder.encode("123456")); // 加密
+                    studentService.save(student);
+                    successCount++;
+                }
+            } catch (Exception e) {}
+        }
+        return Result.success("成功导入 " + successCount + " 条数据");
+    }
+
+    // 管理员修改
+    @PutMapping("/update")
+    public Result<String> update(@RequestBody Student student) {
+        boolean success = studentService.updateById(student);
+        return success ? Result.success("修改成功") : Result.error("修改失败");
+    }
+
+    // 管理员删除
+    @DeleteMapping("/delete/{id}")
+    public Result<String> delete(@PathVariable Long id) {
+        boolean success = studentService.removeById(id);
+        return success ? Result.success("删除成功") : Result.error("删除失败");
+    }
+
+    // 获取当前登录学生的个人信息
+    @GetMapping("/info/{studentNo}")
+    public Result<Student> getInfo(@PathVariable String studentNo) {
+        Student student = studentService.getOne(new LambdaQueryWrapper<Student>().eq(Student::getStudentNo, studentNo));
+        if (student != null) {
+            student.setPassword(null); // 不传密码
+            return Result.success(student);
+        }
+        return Result.error("找不到该学生信息");
+    }
+
+    // 学生修改自己的个人信息（密码直接加密生效）
+    @PutMapping("/updateInfo")
+    public Result<String> updateInfo(@RequestBody Student student) {
+        Student origin = studentService.getById(student.getId());
+        if (origin == null) return Result.error("学生不存在");
+
+        // 1. 密码：如果填了，加密后直接生效
+        if (student.getPassword() != null && !student.getPassword().trim().isEmpty()) {
+            origin.setPassword(passwordEncoder.encode(student.getPassword())); // 加密
+        }
+
+        // 2. 手机号：如果变了，存入待审核字段
+        if (student.getPhone() != null && !student.getPhone().equals(origin.getPhone())) {
+            origin.setPendingPhone(student.getPhone());
+        }
+
+        studentService.updateById(origin);
+        return Result.success("保存成功！密码已生效，修改手机号需等待老师审核。");
+    }
+
+    // ================= 老师审核接口 =================
+
+    @GetMapping("/auditList")
+    public Result<List<Student>> auditList() {
+        LambdaQueryWrapper<Student> wrapper = new LambdaQueryWrapper<>();
+        wrapper.isNotNull(Student::getPendingPhone);
+        return Result.success(studentService.list(wrapper));
+    }
+
+    @PutMapping("/auditPass/{id}")
+    public Result<String> auditPass(@PathVariable Long id) {
+        Student origin = studentService.getById(id);
+        if (origin == null) return Result.error("学生不存在");
+        if (origin.getPendingPhone() == null) return Result.error("该申请已处理，请勿重复操作！");
+
+        LambdaUpdateWrapper<Student> updateWrapper = new LambdaUpdateWrapper<>();
+        updateWrapper.eq(Student::getId, id)
+                .set(Student::getPhone, origin.getPendingPhone())
+                .set(Student::getPendingPhone, null);
+
+        studentService.update(updateWrapper);
+        return Result.success("审核通过，手机号已更新");
+    }
+
+    @PutMapping("/auditReject/{id}")
+    public Result<String> auditReject(@PathVariable Long id) {
+        Student origin = studentService.getById(id);
+        if (origin == null) return Result.error("学生不存在");
+        if (origin.getPendingPhone() == null) return Result.error("该申请已处理，请勿重复操作！");
+
+        LambdaUpdateWrapper<Student> updateWrapper = new LambdaUpdateWrapper<>();
+        updateWrapper.eq(Student::getId, id).set(Student::getPendingPhone, null);
+
+        studentService.update(updateWrapper);
+        return Result.success("已驳回修改申请");
+    }
+
+    // 管理员重置密码
+    @PutMapping("/resetPassword/{id}")
+    public Result<String> resetPassword(@PathVariable Long id) {
+        Student student = studentService.getById(id);
+        if (student == null) return Result.error("学生不存在");
+
+        LambdaUpdateWrapper<Student> updateWrapper = new LambdaUpdateWrapper<>();
+        updateWrapper.eq(Student::getId, id)
+                .set(Student::getPassword, passwordEncoder.encode("123456")); // 加密重置
+
+        studentService.update(updateWrapper);
+        return Result.success("密码已重置为 123456");
+    }
+}
