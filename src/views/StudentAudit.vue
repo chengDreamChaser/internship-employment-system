@@ -10,7 +10,7 @@
       <el-table :data="tableData" border style="width: 100%" v-loading="loading">
         <el-table-column prop="studentNo" label="学号" width="150" />
         <el-table-column prop="name" label="姓名" width="120" />
-        
+
         <el-table-column label="原手机号" width="180">
           <template #default="scope">
             <span style="color: #999;">{{ scope.row.phone || '未填写' }}</span>
@@ -47,7 +47,7 @@ const loading = ref(false)
 const loadData = async () => {
   loading.value = true
   try {
-    const res = await axios.get('http://localhost:8080/student/auditList')
+    const res = await axios.get('/api/student/auditList')
     if (res.data.code === 200) {
       tableData.value = res.data.data
     }
@@ -60,10 +60,10 @@ const loadData = async () => {
 
 const passAudit = async (id) => {
   try {
-    const res = await axios.put(`http://localhost:8080/student/auditPass/${id}`)
+    const res = await axios.put(`/api/student/auditPass/${id}`)
     if (res.data.code === 200) {
       ElMessage.success('审核通过')
-      loadData() // 重新请求列表，刚才那条会消失
+      loadData()
     } else {
       ElMessage.error(res.data.msg || '审核失败')
     }
@@ -74,10 +74,10 @@ const passAudit = async (id) => {
 
 const rejectAudit = async (id) => {
   try {
-    const res = await axios.put(`http://localhost:8080/student/auditReject/${id}`)
+    const res = await axios.put(`/api/student/auditReject/${id}`)
     if (res.data.code === 200) {
       ElMessage.success('已驳回')
-      loadData() // 重新请求列表，刚才那条会消失
+      loadData()
     } else {
       ElMessage.error(res.data.msg || '操作失败')
     }
