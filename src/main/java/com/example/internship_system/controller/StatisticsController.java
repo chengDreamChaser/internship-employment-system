@@ -1,5 +1,6 @@
 package com.example.internship_system.controller;
 
+import com.example.internship_system.common.ClassNameUtils;
 import com.example.internship_system.common.Result;
 import com.example.internship_system.common.StatusConstants;
 import com.example.internship_system.mapper.StatisticsMapper;
@@ -58,11 +59,48 @@ public class StatisticsController {
     }
 
     /**
-     * 按班级的实习就业汇总表
+     * 按班级的实习就业汇总表。
+     * <p>
+     * 数据库中可能同时存在「计科一班 / 计科1班 / 计科(一)班」等不同写法，
+     * 直接 GROUP BY 原始字符串会把同一个班级拆成多行。
+     * 这里在 Java 层用 {@link ClassNameUtils#normalize} 二次合并，
+     * 即使有历史脏数据也能正确统计。
      */
     @GetMapping("/classes")
     public Result<List<Map<String, Object>>> classes() {
-        return Result.success(statisticsMapper.classOverview());
+        List<Map<String, Object>> raw = statisticsMapper.classOverview();
+
+        // 合并后的班级 -> [学生数, 实习通过, 就业通过]
+        Map<String, int[]> merged = new LinkedHashMap<>();
+        for (Map<String, Object> row : raw) {
+            Object rawName = row.get("className");
+            String key = ClassNameUtils.normalize(rawName == null ? null : rawName.toString());
+            if (key == null) {
+                key = "未分班";
+            }
+            int[] acc = merged.computeIfAbsent(key, k -> new int[3]);
+            acc[0] += toInt(row.get("studentCnt"));
+            acc[1] += toInt(row.get("internPassCnt"));
+            acc[2] += toInt(row.get("employPassCnt"));
+        }
+
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Map.Entry<String, int[]> e : merged.entrySet()) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("className", e.getKey());
+            item.put("studentCnt", e.getValue()[0]);
+            item.put("internPassCnt", e.getValue()[1]);
+            item.put("employPassCnt", e.getValue()[2]);
+            result.add(item);
+        }
+        // 按班级名排序，保证展示顺序稳定
+        result.sort((a, b) -> String.valueOf(a.get("className"))
+                .compareTo(String.valueOf(b.get("className"))));
+        return Result.success(result);
+    }
+
+    private static int toInt(Object v) {
+        return v == null ? 0 : ((Number) v).intValue();
     }
 
     /**
