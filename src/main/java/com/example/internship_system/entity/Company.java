@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
+
 import java.time.LocalDateTime;
 
 @Data
@@ -14,5 +15,7 @@ public class Company {
     private String companyName;
     private String contactPerson;
     private String phone;
+    /** 所在城市（就业去向地图用） */
+    private String city;
     private LocalDateTime createTime;
 }

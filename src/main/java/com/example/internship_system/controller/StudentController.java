@@ -3,11 +3,14 @@ package com.example.internship_system.controller;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.example.internship_system.common.ClassNameUtils;
+import com.example.internship_system.common.PhoneUtils;
 import com.example.internship_system.common.Result;
 import com.example.internship_system.entity.Student;
 import com.example.internship_system.service.StudentService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -70,6 +73,32 @@ public class StudentController {
     // 新增学生（默认密码加密）
     @PostMapping("/add")
     public Result<String> add(@RequestBody Student student) {
+        if (!StringUtils.hasText(student.getStudentNo()) || !StringUtils.hasText(student.getName())) {
+            return Result.error("学号和姓名不能为空");
+        }
+        // 学号唯一
+        long sameNo = studentService.count(new LambdaQueryWrapper<Student>()
+                .eq(Student::getStudentNo, student.getStudentNo().trim()));
+        if (sameNo > 0) {
+            return Result.error("学号 " + student.getStudentNo() + " 已存在");
+        }
+
+        // 手机号：允许为空；不为空时必须合法，并统一去掉空格/横杠
+        if (!PhoneUtils.isBlank(student.getPhone())) {
+            if (!PhoneUtils.isValid(student.getPhone())) {
+                return Result.error("手机号格式不正确：应为 11 位手机号，或 027-12345678 这类固定电话");
+            }
+            student.setPhone(PhoneUtils.clean(student.getPhone()));
+        } else {
+            student.setPhone(null);
+        }
+
+        // 班级名称统一：一班 / 1班 / 计科一班 → 计科1班
+        student.setClassName(ClassNameUtils.normalize(student.getClassName()));
+        if (StringUtils.hasText(student.getMajor())) {
+            student.setMajor(student.getMajor().trim());
+        }
+
         String rawPwd = (student.getPassword() == null || student.getPassword().isEmpty()) ? "123456" : student.getPassword();
         student.setPassword(passwordEncoder.encode(rawPwd)); // 加密存储
         boolean success = studentService.save(student);
@@ -81,22 +110,57 @@ public class StudentController {
     public Result<String> batchAdd(@RequestBody List<Student> studentList) {
         if (studentList == null || studentList.isEmpty()) return Result.error("导入数据为空");
         int successCount = 0;
+        int skipCount = 0;
         for (Student student : studentList) {
             try {
-                Student exist = studentService.getOne(new LambdaQueryWrapper<Student>().eq(Student::getStudentNo, student.getStudentNo()));
-                if (exist == null) {
-                    student.setPassword(passwordEncoder.encode("123456")); // 加密
-                    studentService.save(student);
-                    successCount++;
+                if (!StringUtils.hasText(student.getStudentNo())) {
+                    skipCount++;
+                    continue;
                 }
-            } catch (Exception e) {}
+                Student exist = studentService.getOne(new LambdaQueryWrapper<Student>()
+                        .eq(Student::getStudentNo, student.getStudentNo().trim()));
+                if (exist != null) {
+                    skipCount++;
+                    continue;
+                }
+                // 手机号不合法时置空而不是整行丢弃，保证名单能导入
+                if (PhoneUtils.isBlank(student.getPhone())) {
+                    student.setPhone(null);
+                } else if (PhoneUtils.isValid(student.getPhone())) {
+                    student.setPhone(PhoneUtils.clean(student.getPhone()));
+                } else {
+                    student.setPhone(null);
+                }
+                student.setClassName(ClassNameUtils.normalize(student.getClassName()));
+                student.setPassword(passwordEncoder.encode("123456")); // 加密
+                studentService.save(student);
+                successCount++;
+            } catch (Exception e) {
+                skipCount++;
+            }
         }
-        return Result.success("成功导入 " + successCount + " 条数据");
+        String msg = "成功导入 " + successCount + " 条数据";
+        if (skipCount > 0) {
+            msg += "，跳过 " + skipCount + " 条（学号重复、为空或格式异常）";
+        }
+        return Result.success(msg);
     }
 
     // 管理员修改
     @PutMapping("/update")
     public Result<String> update(@RequestBody Student student) {
+        if (student.getId() == null) return Result.error("缺少学生 id");
+        if (!PhoneUtils.isBlank(student.getPhone())) {
+            if (!PhoneUtils.isValid(student.getPhone())) {
+                return Result.error("手机号格式不正确：应为 11 位手机号，或 027-12345678 这类固定电话");
+            }
+            student.setPhone(PhoneUtils.clean(student.getPhone()));
+        } else {
+            student.setPhone(null);
+        }
+        student.setClassName(ClassNameUtils.normalize(student.getClassName()));
+        // 管理员编辑不修改密码
+        student.setPassword(null);
         boolean success = studentService.updateById(student);
         return success ? Result.success("修改成功") : Result.error("修改失败");
     }
@@ -130,9 +194,16 @@ public class StudentController {
             origin.setPassword(passwordEncoder.encode(student.getPassword())); // 加密
         }
 
-        // 2. 手机号：如果变了，存入待审核字段
-        if (student.getPhone() != null && !student.getPhone().equals(origin.getPhone())) {
-            origin.setPendingPhone(student.getPhone());
+        // 2. 手机号：校验格式后，如果变了，存入待审核字段
+        String incomingPhone = student.getPhone();
+        if (!PhoneUtils.isBlank(incomingPhone)) {
+            if (!PhoneUtils.isValid(incomingPhone)) {
+                return Result.error("手机号格式不正确：应为 11 位手机号");
+            }
+            incomingPhone = PhoneUtils.clean(incomingPhone);
+            if (!incomingPhone.equals(origin.getPhone())) {
+                origin.setPendingPhone(incomingPhone);
+            }
         }
 
         studentService.updateById(origin);
@@ -153,6 +224,10 @@ public class StudentController {
         Student origin = studentService.getById(id);
         if (origin == null) return Result.error("学生不存在");
         if (origin.getPendingPhone() == null) return Result.error("该申请已处理，请勿重复操作！");
+        // 兜底：历史脏数据里的待审核手机号如果格式不对，拒绝通过
+        if (!PhoneUtils.isValid(origin.getPendingPhone())) {
+            return Result.error("待审核的手机号格式不正确，已驳回，请让学生重新提交");
+        }
 
         LambdaUpdateWrapper<Student> updateWrapper = new LambdaUpdateWrapper<>();
         updateWrapper.eq(Student::getId, id)
