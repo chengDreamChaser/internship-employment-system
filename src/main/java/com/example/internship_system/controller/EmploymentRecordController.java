@@ -104,11 +104,13 @@ public class EmploymentRecordController {
             @RequestParam(defaultValue = "1") Integer pageNum,
             @RequestParam(defaultValue = "10") Integer pageSize,
             @RequestParam(required = false) String studentNo,
+            @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String companyName,
             @RequestParam(required = false) Integer status) {
 
         Page<EmploymentRecord> page = new Page<>(pageNum, pageSize);
-        IPage<EmploymentRecord> result = employmentMapper.selectRecordWithStudent(page, studentNo, companyName, status);
+        // keyword 支持按姓名或学号模糊搜索
+        IPage<EmploymentRecord> result = employmentMapper.selectRecordWithStudent(page, keyword, studentNo, companyName, status);
         return Result.success((Page<EmploymentRecord>) result);
     }
 

@@ -64,8 +64,12 @@ public class StudentController {
 
         Page<Student> page = new Page<>(pageNum, pageSize);
         LambdaQueryWrapper<Student> wrapper = new LambdaQueryWrapper<>();
-        if (name != null && !name.isEmpty()) wrapper.like(Student::getName, name);
-        if (studentNo != null && !studentNo.isEmpty()) wrapper.eq(Student::getStudentNo, studentNo);
+        // 姓名、学号都做模糊匹配；任一命中即可（搜索框输入什么都能查）
+        if (StringUtils.hasText(name) || StringUtils.hasText(studentNo)) {
+            String keyword = StringUtils.hasText(name) ? name.trim() : studentNo.trim();
+            wrapper.and(w -> w.like(Student::getName, keyword)
+                    .or().like(Student::getStudentNo, keyword));
+        }
         wrapper.orderByDesc(Student::getId);
         return Result.success(studentService.page(page, wrapper));
     }

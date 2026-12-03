@@ -42,7 +42,9 @@ public class OperationLogController {
         }
         LambdaQueryWrapper<OperationLog> wrapper = new LambdaQueryWrapper<>();
         if (StringUtils.hasText(operator)) {
-            wrapper.like(OperationLog::getOperatorName, operator);
+            // 同时匹配姓名和账号（学生账号即学号），支持模糊搜索
+            wrapper.and(w -> w.like(OperationLog::getOperatorName, operator)
+                    .or().like(OperationLog::getOperator, operator));
         }
         if (StringUtils.hasText(module)) {
             wrapper.eq(OperationLog::getModule, module);

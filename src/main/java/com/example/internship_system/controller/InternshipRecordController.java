@@ -142,10 +142,12 @@ public class InternshipRecordController {
             @RequestParam(defaultValue = "1") Integer pageNum,
             @RequestParam(defaultValue = "10") Integer pageSize,
             @RequestParam(required = false) String studentNo,
+            @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Integer status) {
 
         Page<InternshipRecord> page = new Page<>(pageNum, pageSize);
-        IPage<InternshipRecord> result = internshipMapper.selectRecordWithName(page, studentNo, status);
+        // keyword 支持按姓名或学号模糊搜索
+        IPage<InternshipRecord> result = internshipMapper.selectRecordWithName(page, keyword, studentNo, status);
         return Result.success((Page<InternshipRecord>) result);
     }
 
