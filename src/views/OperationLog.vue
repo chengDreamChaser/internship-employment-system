@@ -3,7 +3,7 @@
     <el-card style="margin-bottom: 20px;">
       <el-form :inline="true">
         <el-form-item label="操作人">
-          <el-input v-model="searchOperator" placeholder="姓名" clearable @keyup.enter="handleSearch" style="width: 140px" />
+          <el-input v-model="searchOperator" placeholder="姓名 / 学号" clearable @keyup.enter="handleSearch" style="width: 160px" />
         </el-form-item>
         <el-form-item label="模块">
           <el-select v-model="searchModule" placeholder="全部" clearable style="width: 150px">

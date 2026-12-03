@@ -27,7 +27,7 @@
     <el-card style="margin-bottom: 20px;">
       <el-form :inline="true">
         <el-form-item label="学号">
-          <el-input v-model="searchNo" placeholder="请输入学号" clearable @keyup.enter="handleSearch"></el-input>
+          <el-input v-model="searchNo" placeholder="姓名 / 学号" clearable @keyup.enter="handleSearch" style="width: 180px"></el-input>
         </el-form-item>
         <el-form-item label="状态">
           <el-select v-model="searchStatus" placeholder="全部" clearable style="width: 120px">
@@ -214,7 +214,7 @@ const loadData = async () => {
     params: {
       pageNum: pageNum.value,
       pageSize: pageSize.value,
-      studentNo: searchNo.value || undefined,
+      keyword: searchNo.value || undefined,
       status: searchStatus.value
     }
   })

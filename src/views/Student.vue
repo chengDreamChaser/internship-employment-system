@@ -3,7 +3,13 @@
     <el-card style="margin-bottom: 20px;">
       <el-form :inline="true">
         <el-form-item label="学生姓名">
-          <el-input v-model="searchName" placeholder="请输入姓名" clearable @keyup.enter="handleSearch"></el-input>
+          <el-input
+          v-model="searchKeyword"
+          placeholder="姓名 / 学号"
+          clearable
+          @keyup.enter="handleSearch"
+          style="width: 200px"
+        />
         </el-form-item>
         <el-form-item>
           <el-button type="primary" @click="handleSearch">查询</el-button>
@@ -127,7 +133,7 @@ import axios from 'axios'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import * as XLSX from 'xlsx'
 
-const searchName = ref('')
+const searchKeyword = ref('')
 const tableData = ref([])
 const pageNum = ref(1)
 const pageSize = ref(5)
@@ -219,7 +225,13 @@ const loadOptions = async () => {
 
 const loadData = async () => {
   const res = await axios.get('/api/student/page', {
-    params: { pageNum: pageNum.value, pageSize: pageSize.value, name: searchName.value }
+    params: {
+      pageNum: pageNum.value,
+      pageSize: pageSize.value,
+      // 一个关键词同时按姓名和学号模糊匹配
+      name: searchKeyword.value || undefined,
+      studentNo: searchKeyword.value || undefined
+    }
   })
   if (res.data.code === 200) {
     tableData.value = res.data.data.records

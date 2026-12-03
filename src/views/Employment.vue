@@ -3,7 +3,7 @@
     <el-card style="margin-bottom: 20px;">
       <el-form :inline="true">
         <el-form-item label="学号">
-          <el-input v-model="searchNo" placeholder="请输入学号" clearable @keyup.enter="handleSearch"></el-input>
+          <el-input v-model="searchNo" placeholder="姓名 / 学号" clearable @keyup.enter="handleSearch" style="width: 180px"></el-input>
         </el-form-item>
         <el-form-item label="企业">
           <el-input v-model="searchCompany" placeholder="模糊匹配企业名称" clearable @keyup.enter="handleSearch"></el-input>
@@ -153,7 +153,7 @@ const loadData = async () => {
     params: {
       pageNum: pageNum.value,
       pageSize: pageSize.value,
-      studentNo: searchNo.value || undefined,
+      keyword: searchNo.value || undefined,
       companyName: searchCompany.value || undefined,
       status: searchStatus.value
     }
